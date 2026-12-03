@@ -1,0 +1,59 @@
+# Radtel RT-950 Pro driver for CHIRP
+
+A [CHIRP](https://github.com/kk7ds/chirp) driver for the Radtel RT-950 Pro
+handheld. The radio's clone protocol and memory layout were worked out from
+the manufacturer's programming software (CPS v1.3.3). See
+[docs/memory_map.md](docs/memory_map.md) for the details.
+
+**Status:** experimental. Downloading and uploading have been tested on a
+real RT-950 Pro, including AM channels, CTCSS, DCS and split tones, and a
+settings change. Back up your radio before uploading.
+
+## Supported
+
+- 990 channels in 10 zones of 99. Each channel has its frequency, offset,
+  tones, power, bandwidth, AM receive and name, plus PTT-ID, signalling
+  group, busy lockout, scrambler, encryption and FHSS.
+- Zone names.
+- VFO A, B and C.
+- Function settings, including side keys, number-key long presses and the
+  VFO scan range.
+- DTMF: the current ID, 22 code groups and timing.
+
+The radio's AM/SSB modulation channels are read and written back unchanged
+but can't be edited. APRS settings are never read or written.
+
+## Use with CHIRP
+
+1. Download `chirp/drivers/radtel_rt950pro.py`.
+2. In CHIRP, turn on **Help → Developer Mode** and restart CHIRP.
+3. Use **File → Load Module** and pick `radtel_rt950pro.py`.
+4. Use **Radio → Download from radio** and choose Radtel, RT-950 Pro.
+
+The module stays loaded only until CHIRP closes, so load it again each time
+you start CHIRP.
+
+## Layout
+
+The files mirror their locations in the CHIRP source tree:
+
+| Path | Purpose |
+|---|---|
+| `chirp/drivers/radtel_rt950pro.py` | the driver |
+| `tests/unit/test_radtel_rt950pro.py` | unit tests, using a simulated radio |
+| `tests/images/Radtel_RT-950_Pro.img` | synthetic test image for CHIRP's driver tests |
+| `docs/driver_setting_docs.patch` | adds the radio to `tests/driver_setting_docs.yaml` |
+| `docs/memory_map.md` | protocol and memory map |
+| `tools/make_test_image.py` | regenerates the test image |
+
+To run the tests, copy the files into a CHIRP checkout, apply the patch, and
+run:
+
+```
+python -m pytest tests/unit/test_radtel_rt950pro.py
+python -m pytest tests -k RT-950
+```
+
+## License
+
+GPL-3.0, the same as CHIRP.

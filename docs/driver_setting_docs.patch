@@ -1,0 +1,9 @@
+diff --git a/tests/driver_setting_docs.yaml b/tests/driver_setting_docs.yaml
+index c836376..1263cfe 100644
+--- a/tests/driver_setting_docs.yaml
++++ b/tests/driver_setting_docs.yaml
+@@ -5,3 +5,4 @@
+ - Baofeng_UV-5G_Mini
+ - Baofeng_UV-5R_Mini
+ - BridgeCom_BCM-220
++- Radtel_RT-950_Pro
