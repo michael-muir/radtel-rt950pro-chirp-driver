@@ -1,4 +1,4 @@
-# Copyright 2026 Michael Muir
+# Copyright 2026 Michael Muir, KM6ZJE
 #
 # CHIRP driver for the Radtel RT-950 Pro
 #

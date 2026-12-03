@@ -56,4 +56,6 @@ python -m pytest tests -k RT-950
 
 ## License
 
+Written by Michael Muir, KM6ZJE.
+
 GPL-3.0, the same as CHIRP.
