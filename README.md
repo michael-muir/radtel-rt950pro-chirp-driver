@@ -9,6 +9,11 @@ the manufacturer's programming software (CPS v1.3.3). See
 real RT-950 Pro, including AM channels, CTCSS, DCS and split tones, and a
 settings change, and APRS. Back up your radio before uploading.
 
+**Upstream:** the driver has been submitted to CHIRP for inclusion in
+pull request [kk7ds/chirp#1776](https://github.com/kk7ds/chirp/pull/1776)
+(issue [#12180](https://chirpmyradio.com/issues/12180)). Until it's merged,
+load it as described below.
+
 ## Supported
 
 - 990 channels in 10 zones of 99. Each channel has its frequency, offset,
