@@ -7,8 +7,7 @@ the manufacturer's programming software (CPS v1.3.3). See
 
 **Status:** experimental. Downloading and uploading have been tested on a
 real RT-950 Pro, including AM channels, CTCSS, DCS and split tones, and a
-settings change. APRS support is newer and hasn't been tested on a radio
-yet. Back up your radio before uploading.
+settings change, and APRS. Back up your radio before uploading.
 
 ## Supported
 
