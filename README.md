@@ -7,7 +7,8 @@ the manufacturer's programming software (CPS v1.3.3). See
 
 **Status:** experimental. Downloading and uploading have been tested on a
 real RT-950 Pro, including AM channels, CTCSS, DCS and split tones, and a
-settings change. Back up your radio before uploading.
+settings change. APRS support is newer and hasn't been tested on a radio
+yet. Back up your radio before uploading.
 
 ## Supported
 
@@ -19,9 +20,12 @@ settings change. Back up your radio before uploading.
 - Function settings, including side keys, number-key long presses and the
   VFO scan range.
 - DTMF: the current ID, 22 code groups and timing.
+- APRS: callsign, SSID, paths, symbol, fixed position, beacons, forwarding
+  and units. Images saved by older versions of the driver have no APRS
+  data, and uploading one leaves the radio's APRS settings alone.
 
 The radio's AM/SSB modulation channels are read and written back unchanged
-but can't be edited. APRS settings are never read or written.
+but can't be edited.
 
 ## Use with CHIRP
 

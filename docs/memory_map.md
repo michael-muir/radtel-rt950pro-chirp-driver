@@ -45,7 +45,14 @@ which selects key 1 (`"CO 7"`).
 | 0xB000–0xB100 | AM/SSB modulation channels | preserved, not decoded |
 | 0xC000–0xC100 | zone names, 10 × 16 bytes (12 used) | decoded |
 | 0xD000–0xD300 | modulation channel names | preserved, not decoded |
-| APRS 0x0000–0x0080 | APRS settings (`T`/`X` commands) | not transferred |
+| APRS 0x0000–0x0080 | APRS settings (`T`/`X` commands) | decoded |
+
+The CPS reads APRS last, in the same session (`T 00 00 80`, same reply
+format and encryption as `R`), and writes it with `X 00 00 80` + 128 bytes
+(acked with `06`). The driver stores it in the image at 0xD300–0xD37F and the
+16-byte `F` response at 0xD380–0xD38F. The `F` bytes are never written back.
+Images saved before this change end at 0xD300. The driver pads them and does
+not write APRS from them.
 
 ## Channel record (32 bytes)
 
@@ -141,3 +148,30 @@ Bytes 9013, 901F, 9022–9023, 9030–9038 and 904D–905F are not used by the C
 - Entry allowed from 18 to 1000 MHz.
 - RX only: FM broadcast 65–108 MHz, airband 108–136 MHz (AM).
 - RX and TX: 136–174, 200–260, 350–400 and 400–470 MHz.
+
+## APRS (T/X address space 0x00–0x7F, stored in the image at 0xD300)
+
+The CPS writes each option as a whole byte and reads it back as
+`byte & 0x0F` modulo the list length, unless noted.
+
+| Offset | Field | | Offset | Field |
+|---|---|---|---|---|
+| 00 | APRS on/off | | 1B | user-defined symbol (`& 0x7F`, 90 entries) |
+| 01 | GPS on/off | | 1C | APRS channel A/B/C |
+| 02 | position format | | 1D | priority: call / APRS |
+| 03 | speed unit | | 1E | data TX delay |
+| 04 | distance unit | | 1F | APRS channel mute |
+| 05 | altitude unit | | 20 | decode prompt tone |
+| 06 | time zone (`& 0x1F`, −12…+14) | | 21 | RX auto pop-up |
+| 07 | `'N'` or `'S'` | | 22 | beacon TX type |
+| 08 / 09 / 0A | latitude minutes / degrees / seconds | | 24 | timed beacon interval |
+| 0B | `'W'` or `'E'` | | 26 | Mic-E status |
+| 0C / 0D / 0E | longitude minutes / degrees / seconds | | 27 | TNC data type |
+| 0F–10 | altitude, signed 16-bit LE | | 28 / 29 / 2A | forward channel / routing / wait |
+| 11–16 | callsign, ASCII, `FF` padded | | 2B–30, 31 | custom path 1, its SSID |
+| 17 | SSID | | 32–37, 38 | custom path 2, its SSID |
+| 18 | routing | | 4E | send custom message |
+| 19 | position source: fixed / GPS | | 4F–76 | custom message, 40 bytes GB2312, `FF` padded |
+| 1A | station symbol | | 77 / 78 | TX data reporting / beacon pop-up time |
+
+Bytes 23, 25, 39–4D and 79–7F are not used by the CPS.
