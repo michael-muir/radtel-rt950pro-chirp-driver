@@ -9,10 +9,13 @@ the manufacturer's programming software (CPS v1.3.3). See
 real RT-950 Pro, including AM channels, CTCSS, DCS and split tones, and a
 settings change, and APRS. Back up your radio before uploading.
 
-**Upstream:** the driver has been submitted to CHIRP for inclusion in
-pull request [kk7ds/chirp#1776](https://github.com/kk7ds/chirp/pull/1776)
-(issue [#12180](https://chirpmyradio.com/issues/12180)). Until it's merged,
-load it as described below.
+**Upstream:** for inclusion in CHIRP, please follow PE1HVH's driver,
+[pe1hvh/chirp_radtel_rt950pro](https://github.com/pe1hvh/chirp_radtel_rt950pro),
+which is being prepared for CHIRP in issue
+[#12180](https://chirpmyradio.com/issues/12180). My pull request,
+[kk7ds/chirp#1776](https://github.com/kk7ds/chirp/pull/1776), is closed in
+its favour. This repo stays up for its CPS findings (protocol, memory map,
+APRS offsets), which anyone is welcome to use.
 
 ## Supported
 
