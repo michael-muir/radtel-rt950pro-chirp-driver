@@ -342,7 +342,9 @@ DIVIDECH_LIST = ["Zone Channel Mode", "All Channel Mode"]
 SCANSAVE_LIST = ["All", "RX", "TX"]
 SIDEKEY_LIST = ["Radio", "Monitor", "Scan", "Search", "SOS", "Spectrum",
                 "Beacon TX", "PTT C"]
-ZONE_LIST = ["Zone %i" % x for x in range(1, 11)]
+ZONE_COUNT = 10
+ZONE_SIZE = 99
+ZONE_LIST = ["Zone %i" % x for x in range(1, ZONE_COUNT + 1)]
 KEY_LIST = ["None", "Radio", "VOX", "Search", "Spectrum", "NOAA",
             "Scan QT", "Squelch", "Freq Step", "TX Power", "CH Memory",
             "Zone Select", "Standby Set", "CTCSS/DCS", "Freq Offset",
@@ -830,7 +832,33 @@ class RT950Pro(chirp_common.CloneModeRadio):
                                  25.0, 50.0]
         rf.valid_bands = self.VALID_BANDS
         rf.memory_bounds = (1, self._upper)
+        rf.has_sub_devices = self._zone_mode()
         return rf
+
+    def _zone_mode(self):
+        """True when the radio's Zone/All Channel setting is Zone mode.
+
+        The CPS reads the byte as ``& 0x0F % 2``: even values select Zone
+        Channel Mode. Without an image there is nothing to read, so the
+        radio is shown as one list.
+        """
+        memobj = getattr(self, "_memobj", None)
+        if memobj is None:
+            return False
+        return int(memobj.settings2.dividech) % 2 == 0
+
+    def get_sub_devices(self):
+        """Return the 10 zones, each a 99-channel view of this radio."""
+        zones = []
+        for i in range(ZONE_COUNT):
+            name = self._text(self._memobj.zones[i].name.get_raw()).strip()
+            variant = "Zone %i" % (i + 1)
+            if name:
+                variant += " %s" % name
+            cls = type("RT950ProZone%i" % (i + 1), (RT950ProZone,),
+                       {"VARIANT": variant})
+            zones.append(cls(self, i))
+        return zones
 
     def sync_in(self):
         try:
@@ -1415,3 +1443,70 @@ class RT950Pro(chirp_common.CloneModeRadio):
     def match_model(cls, filedata, filename):
         # Images saved by CHIRP carry metadata; raw dumps are not detected.
         return False
+
+
+class RT950ProZone(RT950Pro):
+    """One zone of an RT-950 Pro, shown as channels 1-99.
+
+    Used when the radio is in Zone Channel Mode. Channel n of zone z is
+    channel (z * 99 + n) of the parent radio, which holds the memory map
+    and the settings.
+    """
+    _upper = ZONE_SIZE
+
+    def __init__(self, parent, zone):  # pylint: disable=super-init-not-called
+        self._parent = parent
+        self._zone = zone
+        self._offset = zone * ZONE_SIZE
+        self._metadata = {}
+        self.errors = []
+
+    @property
+    def _mmap(self):
+        return self._parent._mmap
+
+    @property
+    def _memobj(self):
+        return self._parent._memobj
+
+    @property
+    def _has_aprs(self):
+        return self._parent._has_aprs
+
+    def load_mmap(self, filename):
+        self._parent.load_mmap(filename)
+
+    def save_mmap(self, filename):
+        self._parent.save_mmap(filename)
+
+    def get_features(self):
+        rf = super().get_features()
+        rf.has_settings = False
+        rf.has_sub_devices = False
+        rf.memory_bounds = (1, ZONE_SIZE)
+        return rf
+
+    def get_sub_devices(self):
+        return []
+
+    def get_raw_memory(self, number):
+        return self._parent.get_raw_memory(number + self._offset)
+
+    def get_memory(self, number):
+        mem = self._parent.get_memory(number + self._offset)
+        mem.number = number
+        return mem
+
+    def set_memory(self, mem):
+        mem = mem.dupe()
+        mem.number += self._offset
+        self._parent.set_memory(mem)
+
+    def erase_memory(self, number):
+        self._parent.erase_memory(number + self._offset)
+
+    def get_settings(self):
+        return self._parent.get_settings()
+
+    def set_settings(self, settings):
+        self._parent.set_settings(settings)

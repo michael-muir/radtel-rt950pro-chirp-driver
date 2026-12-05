@@ -23,6 +23,11 @@ APRS offsets), which anyone is welcome to use.
   tones, power, bandwidth, AM receive and name, plus PTT-ID, signalling
   group, busy lockout, scrambler, encryption and FHSS.
 - Zone names.
+- Zone tabs. The radio's Zone/All Channel setting (Function settings,
+  0x9026) picks the view, as in PE1HVH's driver. In Zone Channel Mode, CHIRP
+  shows each zone as its own tab, numbered 1–99 and titled with the zone's
+  name. In All Channel Mode, it shows one list of 1–990. Change the setting,
+  then save and reopen the image to switch views.
 - VFO A, B and C.
 - Function settings, including side keys, number-key long presses and the
   VFO scan range.

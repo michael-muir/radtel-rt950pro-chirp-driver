@@ -306,3 +306,65 @@ class TestRT950ProEncoding(unittest.TestCase):
                 val = radtel_rt950pro._encode_tone("DTCS", code, pol)
                 self.assertEqual(("DTCS", code, pol),
                                  radtel_rt950pro._decode_tone(val))
+
+
+class TestRT950ProZones(unittest.TestCase):
+    def setUp(self):
+        from chirp import memmap
+        self.radio = radtel_rt950pro.RT950Pro(None)
+        self.radio._mmap = memmap.MemoryMapBytes(
+            b"\xFF" * radtel_rt950pro.MEM_SIZE)
+        self.radio.process_mmap()
+
+    def _zone_mode(self, on):
+        self.radio._memobj.settings2.dividech = 0 if on else 1
+
+    def test_mode_follows_radio_setting(self):
+        # Erased byte (0xFF) reads as All Channel Mode, as in the CPS.
+        self.assertFalse(self.radio.get_features().has_sub_devices)
+        self._zone_mode(True)
+        self.assertTrue(self.radio.get_features().has_sub_devices)
+        self._zone_mode(False)
+        self.assertFalse(self.radio.get_features().has_sub_devices)
+
+    def test_no_image_is_one_list(self):
+        radio = radtel_rt950pro.RT950Pro(None)
+        self.assertFalse(radio.get_features().has_sub_devices)
+
+    def test_zone_names_and_bounds(self):
+        self._zone_mode(True)
+        self.radio._memobj.zones[0].name.set_raw(b"HOME".ljust(12, b"\x00"))
+        zones = self.radio.get_sub_devices()
+        self.assertEqual(10, len(zones))
+        self.assertEqual("Zone 1 HOME", zones[0].VARIANT)
+        self.assertEqual("Zone 10", zones[9].VARIANT)
+        rf = zones[3].get_features()
+        self.assertEqual((1, 99), rf.memory_bounds)
+        self.assertFalse(rf.has_settings)
+        self.assertFalse(rf.has_sub_devices)
+
+    def test_channel_mapping(self):
+        zones = self.radio.get_sub_devices()
+        for zone, number, parent in ((0, 1, 1), (0, 99, 99), (1, 1, 100),
+                                     (9, 1, 892), (9, 99, 990)):
+            mem = chirp_common.Memory(number)
+            mem.freq = 146000000 + parent * 12500
+            mem.name = "Z%iC%i" % (zone, number)
+            zones[zone].set_memory(mem)
+
+            back = zones[zone].get_memory(number)
+            self.assertEqual(number, back.number)
+            self.assertEqual(mem.freq, back.freq)
+            self.assertEqual(mem.name, back.name)
+            self.assertEqual(mem.freq, self.radio.get_memory(parent).freq)
+            # The caller's memory is not renumbered.
+            self.assertEqual(number, mem.number)
+
+        zones[1].erase_memory(1)
+        self.assertTrue(self.radio.get_memory(100).empty)
+        self.assertFalse(self.radio.get_memory(99).empty)
+
+    def test_zone_shares_parent_image(self):
+        zones = self.radio.get_sub_devices()
+        self.assertIs(self.radio._mmap, zones[4]._mmap)
+        self.assertIs(self.radio._memobj, zones[4]._memobj)
