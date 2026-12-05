@@ -484,3 +484,18 @@ class TestRT950ProModulation(unittest.TestCase):
                 self._apply({name: value})
         for value in ("153", "279", "520", "1710", "2300", "26100"):
             self._apply({"modch/am/1.freq": value})
+
+    def test_new_ssb_channel_gets_defaults(self):
+        # Erased bytes would read as 2.2 kHz and -1 Hz; filling in only
+        # the frequency must store the 3.0 kHz / 0 Hz that were shown.
+        img = self._apply({"modch/ssb/2.freq": "14230"})
+        ssb2 = 0xB000 + 0x45 + 2 * 5
+        self.assertEqual(struct.pack("<HBh", 14230, 4, 0),
+                         img[ssb2:ssb2 + 5])
+        # Settings changed together with the frequency still apply.
+        img = self._apply({"modch/ssb/3.freq": "7200",
+                           "modch/ssb/3.bandwidth": "2.2 kHz",
+                           "modch/ssb/3.beat": "100"})
+        ssb3 = 0xB000 + 0x45 + 3 * 5
+        self.assertEqual(struct.pack("<HBh", 7200, 3, 100),
+                         img[ssb3:ssb3 + 5])

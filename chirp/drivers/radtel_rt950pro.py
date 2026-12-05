@@ -1483,6 +1483,11 @@ class RT950Pro(chirp_common.CloneModeRadio):
                         _mod.ssb[index].bandwidth = SSB_BW_DEFAULT
                         _mod.ssb[index].beat = 0
             if band == "ssb":
+                if value and not self._mod_freq(band, index):
+                    # A new channel gets the defaults shown for empty
+                    # ones; bandwidth and offset set with it come later.
+                    _mod.ssb[index].bandwidth = SSB_BW_DEFAULT
+                    _mod.ssb[index].beat = 0
                 _mod.ssb[index].freq = value
             else:
                 getattr(_mod, band + "freq")[index] = value
