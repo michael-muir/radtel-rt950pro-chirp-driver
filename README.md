@@ -40,6 +40,24 @@ APRS offsets), which anyone is welcome to use.
   the current frequency, 15 channels (frequency and name; SSB adds
   bandwidth and beat offset), the current channel, steps and RX gain.
 
+## Screenshots
+
+These use a made-up demo image, not data from a real radio.
+
+Zone tabs in Zone Channel Mode, with zone 1 named LOCAL:
+
+![Memories for zone 1](docs/screenshots/memories_zone1.png)
+
+Basic settings:
+
+![Basic settings](docs/screenshots/settings_basic.png)
+
+The FM/AM/SSB receiver's AM and SSB pages:
+
+![AM receiver settings](docs/screenshots/settings_am.png)
+
+![SSB receiver settings](docs/screenshots/settings_ssb.png)
+
 ## Use with CHIRP
 
 1. Download `chirp/drivers/radtel_rt950pro.py`.
