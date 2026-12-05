@@ -35,9 +35,10 @@ APRS offsets), which anyone is welcome to use.
 - APRS: callsign, SSID, paths, symbol, fixed position, beacons, forwarding
   and units. Images saved by older versions of the driver have no APRS
   data, and uploading one leaves the radio's APRS settings alone.
-
-The radio's AM/SSB modulation channels are read and written back unchanged
-but can't be edited.
+- The FM/AM/SSB receiver, laid out as in the CPS's "FM/AM/SSB Modulation"
+  window: work mode and modulation mode, then FM, AM and SSB pages with
+  the current frequency, 15 channels (frequency and name; SSB adds
+  bandwidth and beat offset), the current channel, steps and RX gain.
 
 ## Use with CHIRP
 

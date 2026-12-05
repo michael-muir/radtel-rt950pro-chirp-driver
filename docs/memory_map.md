@@ -42,9 +42,9 @@ which selects key 1 (`"CO 7"`).
 | 0x8000–0x8080 | VFO A / B / C | decoded |
 | 0x9000–0x9080 | function settings (3 parts) | decoded |
 | 0xA000–0xA180 | DTMF | decoded |
-| 0xB000–0xB100 | AM/SSB modulation channels | preserved, not decoded |
+| 0xB000–0xB100 | FM/AM/SSB receiver settings and channels | decoded |
 | 0xC000–0xC100 | zone names, 10 × 16 bytes (12 used) | decoded |
-| 0xD000–0xD300 | modulation channel names | preserved, not decoded |
+| 0xD000–0xD300 | FM/AM/SSB channel names | decoded |
 | APRS 0x0000–0x0080 | APRS settings (`T`/`X` commands) | decoded |
 
 The CPS reads APRS last, in the same session (`T 00 00 80`, same reply
@@ -175,3 +175,37 @@ The CPS writes each option as a whole byte and reads it back as
 | 1A | station symbol | | 77 / 78 | TX data reporting / beacon pop-up time |
 
 Bytes 23, 25, 39–4D and 79–7F are not used by the CPS.
+
+## FM/AM/SSB receiver (0xB000, names at 0xD000)
+
+From the CPS `GetModulationInfo_Parameter` / `SetModulationInfo_Parameter`
+and the `FormModulation` window. Each band has 16 entries: entry 0 is the
+current frequency ("Cur Freq") and entries 1–15 are channels. Frequencies
+are little-endian 16-bit; 0 or 0xFFFF means empty.
+
+| Offset | Field | Values |
+|---|---|---|
+| 00–1F | FM frequencies ×16 | 10 kHz units, 64.00–108.00 MHz |
+| 20 | FM current channel | `% 15`, channels 1–15 |
+| 21 | work mode | VFO Mode, CH Mode |
+| 22–41 | AM frequencies ×16 | kHz: 153–279, 520–1710, 2300–26100 |
+| 42 | AM current channel | `% 15` |
+| 43 | modulation mode | FM, AM, LSB, USB, CW |
+| 44 | AM RX gain | AGC, 0 … −35 dB |
+| 45–94 | SSB channels ×16, 5 bytes each | freq (kHz, 150–30000), bandwidth, beat offset |
+| 95 | SSB current channel | `% 15` |
+| 96 | SSB step | 1, 5, 10, 100, 500, 1000 kHz |
+| 97 | AM step | 1, 5, 10, 100 kHz |
+| 98 | SSB RX gain | AGC, 0 … −35 dB |
+| 99–FF | unused | the CPS writes FF |
+
+SSB bandwidth is 0.5, 1.0, 1.2, 2.2, 3.0 or 4.0 kHz (CPS default 3.0). The
+beat offset is a signed 16-bit value in Hz; the CPS accepts −32760 to
++27240 and stores 0 outside that range.
+
+Names are three tables of 16 × 16 bytes (12 characters used, FF padded):
+FM at 0xD000, AM at 0xD100, SSB at 0xD200. Entry 0 of each has no name.
+
+When a channel's frequency is cleared, the CPS also clears its name and
+resets the SSB bandwidth and offset. A blank current frequency becomes the
+bottom of the band (64.00 MHz, 153 kHz, 150 kHz).

@@ -37,6 +37,7 @@ from chirp.settings import (
     RadioSetting,
     RadioSettingGroup,
     RadioSettings,
+    RadioSettingSubGroup,
     RadioSettingValueBoolean,
     RadioSettingValueInteger,
     RadioSettingValueList,
@@ -210,11 +211,41 @@ struct {
   u8 unused[10];
 } dtmfcodes[22];
 
+// FM/AM/SSB receiver (CPS GetModulationInfo_Parameter). Entry 0 of each
+// band is the current frequency, entries 1-15 are channels. Frequencies
+// are 0 or 0xFFFF when empty.
+#seekto 0xB000;
+struct {
+  ul16 fmfreq[16];            // 00 10 kHz units
+  u8 fmcurch;                 // 20
+  u8 workmode;                // 21
+  ul16 amfreq[16];            // 22 kHz
+  u8 amcurch;                 // 42
+  u8 modmode;                 // 43
+  u8 amrxgain;                // 44
+  struct {
+    ul16 freq;                // kHz
+    u8 bandwidth;
+    il16 beat;                // Hz
+  } ssb[16];                  // 45
+  u8 ssbcurch;                // 95
+  u8 ssbstep;                 // 96
+  u8 amstep;                  // 97
+  u8 ssbrxgain;               // 98
+} modulation;
+
 #seekto 0xC000;
 struct {
   char name[12];
   u8 unused[4];
 } zones[10];
+
+// FM names 0-15, AM 16-31, SSB 32-47. Entry 0 of each band is unused.
+#seekto 0xD000;
+struct {
+  char name[12];
+  u8 unused[4];
+} modnames[48];
 
 // APRS block (radio address space "T"/"X" 0x00-0x7F), stored after the
 // main memory. The CPS writes each option as a whole byte.
@@ -597,6 +628,26 @@ APRS_POSITION = [
 ]
 
 APRS_CALL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+MOD_WORKMODE_LIST = ["VFO Mode", "CH Mode"]
+MOD_MODE_LIST = ["FM", "AM", "LSB", "USB", "CW"]
+MOD_CURCH_LIST = ["%i" % x for x in range(1, 16)]
+MOD_RXGAIN_LIST = ["AGC"] + ["%i dB" % -x for x in range(36)]
+AM_STEP_LIST = ["1 kHz", "5 kHz", "10 kHz", "100 kHz"]
+SSB_STEP_LIST = ["1 kHz", "5 kHz", "10 kHz", "100 kHz", "500 kHz",
+                 "1000 kHz"]
+SSB_BW_LIST = ["0.5 kHz", "1.0 kHz", "1.2 kHz", "2.2 kHz", "3.0 kHz",
+               "4.0 kHz"]
+SSB_BW_DEFAULT = 4
+SSB_BEAT_RANGE = (-32760, 27240)
+# Band: (CPS ranges in stored units, default for the current frequency,
+#        name table base, units label)
+MOD_BANDS = {
+    "fm": ([(6400, 10800)], 6400, 0, "MHz"),
+    "am": ([(153, 279), (520, 1710), (2300, 26100)], 153, 16, "kHz"),
+    "ssb": ([(150, 30000)], 150, 32, "kHz"),
+}
+MOD_CHANNELS = 16
 
 SETTING_GROUPS = [
     ("basic", "Basic Settings"),
@@ -1275,8 +1326,177 @@ class RT950Pro(chirp_common.CloneModeRadio):
         extra = [vfos, zones]
         if self._has_aprs:
             extra.append(self._get_aprs_settings())
+        extra.append(self._get_modulation_settings())
         return RadioSettings(*([groups[k] for k, _ in SETTING_GROUPS] +
                                extra))
+
+    @staticmethod
+    def _mod_freq_value(raw):
+        """Stored frequency, or 0 when the slot is empty."""
+        raw = int(raw)
+        return 0 if raw in (0, 0xFFFF) else raw
+
+    @staticmethod
+    def _mod_freq_str(band, value):
+        if not value:
+            return ""
+        if band == "fm":
+            return "%i.%02i" % divmod(value, 100)
+        return "%i" % value
+
+    @staticmethod
+    def _mod_span(band):
+        """The CPS frequency ranges for a band, as text."""
+        return ", ".join(
+            "%s-%s" % (RT950Pro._mod_freq_str(band, lo),
+                       RT950Pro._mod_freq_str(band, hi))
+            for lo, hi in MOD_BANDS[band][0])
+
+    @staticmethod
+    def _mod_freq_parse(band, text):
+        """Parse a frequency typed in MHz (FM) or kHz, or None if blank."""
+        text = text.strip()
+        if not text:
+            return None
+        try:
+            if band == "fm":
+                value = int(round(float(text) * 100))
+            else:
+                value = int(text)
+        except ValueError:
+            raise InvalidValueError("Invalid frequency %r" % text)
+        ranges, _, _, units = MOD_BANDS[band]
+        if not any(lo <= value <= hi for lo, hi in ranges):
+            allowed = RT950Pro._mod_span(band)
+            raise InvalidValueError("%s frequency must be in %s %s" %
+                                    (band.upper(), allowed, units))
+        return value
+
+    def _mod_freq(self, band, index):
+        _mod = self._memobj.modulation
+        if band == "ssb":
+            return self._mod_freq_value(_mod.ssb[index].freq)
+        return self._mod_freq_value(getattr(_mod, band + "freq")[index])
+
+    def _get_modulation_settings(self):
+        _mod = self._memobj.modulation
+        top = RadioSettingGroup("modulation", "FM/AM/SSB Modulation")
+        top.append(self._list_setting(
+            "modulation.workmode", "Work Mode", MOD_WORKMODE_LIST,
+            _mod.workmode, "Receiver tunes by frequency or by channel"))
+        top.append(self._list_setting(
+            "modulation.modmode", "Modulation Mode", MOD_MODE_LIST,
+            _mod.modmode, "Receiver modulation in use"))
+
+        for band, label in (("fm", "FM"), ("am", "AM"), ("ssb", "SSB")):
+            units = MOD_BANDS[band][3]
+            span = self._mod_span(band)
+            grp = RadioSettingGroup("mod_" + band, label)
+            grp.append(self._list_setting(
+                "modulation.%scurch" % band, "%s Current CH" % label,
+                MOD_CURCH_LIST, getattr(_mod, band + "curch"),
+                "%s channel the receiver is on" % label))
+            if band != "fm":
+                steps = AM_STEP_LIST if band == "am" else SSB_STEP_LIST
+                grp.append(self._list_setting(
+                    "modulation.%sstep" % band, "%s Step Freq" % label,
+                    steps, getattr(_mod, band + "step"),
+                    "%s tuning step" % label))
+                grp.append(self._list_setting(
+                    "modulation.%srxgain" % band, "%s Rx Gain" % label,
+                    MOD_RXGAIN_LIST, getattr(_mod, band + "rxgain"),
+                    "%s receive gain, or automatic gain control" % label))
+
+            for i in range(MOD_CHANNELS):
+                title = "Cur Freq" if i == 0 else "CH %i" % i
+                sub = RadioSettingSubGroup("mod_%s_%i" % (band, i), title)
+                prefix = "modch/%s/%i." % (band, i)
+                freq = self._mod_freq(band, i)
+                if i == 0 and not freq:
+                    # The CPS shows the bottom of the band.
+                    freq = MOD_BANDS[band][1]
+                rs = RadioSetting(prefix + "freq", "Freq (%s)" % units,
+                                  RadioSettingValueString(
+                                      0, 6, self._mod_freq_str(band, freq),
+                                      autopad=False,
+                                      charset="0123456789."))
+                if i == 0:
+                    rs.set_doc("%s current frequency in %s (%s)" %
+                               (label, units, span))
+                else:
+                    rs.set_doc("%s channel %i frequency in %s (%s); "
+                               "blank for an empty channel" %
+                               (label, i, units, span))
+                sub.append(rs)
+                if i == 0:
+                    grp.append(sub)
+                    continue
+
+                if band == "ssb":
+                    _ssb = _mod.ssb[i]
+                    bandwidth = int(_ssb.bandwidth)
+                    beat = int(_ssb.beat)
+                    if not freq:
+                        # The CPS resets empty channels to its defaults.
+                        bandwidth, beat = SSB_BW_DEFAULT, 0
+                    sub.append(self._list_setting(
+                        prefix + "bandwidth", "Bandwidth", SSB_BW_LIST,
+                        bandwidth,
+                        "SSB channel %i receive bandwidth" % i))
+                    if not SSB_BEAT_RANGE[0] <= beat <= SSB_BEAT_RANGE[1]:
+                        beat = 0
+                    rs = RadioSetting(prefix + "beat", "Beat Freq Offset (Hz)",
+                                      RadioSettingValueInteger(
+                                          SSB_BEAT_RANGE[0],
+                                          SSB_BEAT_RANGE[1], beat))
+                    rs.set_doc("SSB channel %i beat frequency offset in Hz"
+                               % i)
+                    sub.append(rs)
+
+                _name = self._memobj.modnames[MOD_BANDS[band][2] + i]
+                rs = RadioSetting(prefix + "name", "Name",
+                                  RadioSettingValueString(
+                                      0, 12, self._text(_name.name.get_raw()),
+                                      autopad=False))
+                rs.set_doc("%s channel %i name (up to 12 characters)" %
+                           (label, i))
+                sub.append(rs)
+                grp.append(sub)
+            top.append(grp)
+        return top
+
+    def _set_modch(self, band, index, field, element):
+        _mod = self._memobj.modulation
+        _name = self._memobj.modnames[MOD_BANDS[band][2] + index]
+        if field == "freq":
+            value = self._mod_freq_parse(band, str(element.value))
+            if value is None:
+                if index == 0:
+                    # The CPS fills in the bottom of the band.
+                    value = MOD_BANDS[band][1]
+                else:
+                    # As the CPS does: an empty channel loses its other
+                    # fields.
+                    value = 0
+                    _name.name.set_raw(b"\xFF" * 12)
+                    if band == "ssb":
+                        _mod.ssb[index].bandwidth = SSB_BW_DEFAULT
+                        _mod.ssb[index].beat = 0
+            if band == "ssb":
+                _mod.ssb[index].freq = value
+            else:
+                getattr(_mod, band + "freq")[index] = value
+        elif field == "name":
+            value = str(element.value).rstrip()[:12]
+            try:
+                raw = value.encode("ascii")
+            except UnicodeEncodeError:
+                raise InvalidValueError("Names must be ASCII")
+            _name.name.set_raw(raw.ljust(12, b"\xFF"))
+        elif field == "bandwidth":
+            _mod.ssb[index].bandwidth = int(element.value)
+        elif field == "beat":
+            _mod.ssb[index].beat = int(element.value)
 
     @staticmethod
     def _aprs_text(raw, encoding="ascii"):
@@ -1416,6 +1636,10 @@ class RT950Pro(chirp_common.CloneModeRadio):
                 self._set_vfo(int(index), field, element)
             elif name.startswith("aprs."):
                 self._set_aprs(name[5:], element)
+            elif name.startswith("modch/"):
+                band, rest = name[6:].split("/")
+                index, field = rest.split(".")
+                self._set_modch(band, int(index), field, element)
             elif name.startswith("zones/"):
                 index = int(name.split("/")[1].split(".")[0])
                 value = str(element.value).rstrip()[:12]

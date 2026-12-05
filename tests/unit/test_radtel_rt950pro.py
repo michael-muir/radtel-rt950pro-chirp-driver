@@ -368,3 +368,119 @@ class TestRT950ProZones(unittest.TestCase):
         zones = self.radio.get_sub_devices()
         self.assertIs(self.radio._mmap, zones[4]._mmap)
         self.assertIs(self.radio._memobj, zones[4]._memobj)
+
+
+class TestRT950ProModulation(unittest.TestCase):
+    def setUp(self):
+        from chirp import memmap
+        self.radio = radtel_rt950pro.RT950Pro(None)
+        self.radio._mmap = memmap.MemoryMapBytes(
+            b"\xFF" * radtel_rt950pro.MEM_SIZE)
+        self.radio.process_mmap()
+
+    def _values(self):
+        return {e.get_name(): str(e.value)
+                for e in self.radio._walk(self.radio.get_settings())}
+
+    def _apply(self, changes):
+        settings = self.radio.get_settings()
+        found = set()
+        for element in self.radio._walk(settings):
+            if element.get_name() in changes:
+                element.value = changes[element.get_name()]
+                found.add(element.get_name())
+        self.assertEqual(set(changes), found)
+        self.radio.set_settings(settings)
+        return self.radio.get_mmap().get_packed()
+
+    def test_layout(self):
+        settings = self.radio.get_settings()
+        top = [g for g in settings if g.get_name() == "modulation"][0]
+        self.assertEqual("FM/AM/SSB Modulation", top.get_shortname())
+        bands = [e.get_shortname() for e in top
+                 if e.get_name().startswith("mod_")]
+        self.assertEqual(["FM", "AM", "SSB"], bands)
+        values = self._values()
+        # Erased slots show what the CPS shows.
+        self.assertEqual("64.00", values["modch/fm/0.freq"])
+        self.assertEqual("153", values["modch/am/0.freq"])
+        self.assertEqual("150", values["modch/ssb/0.freq"])
+        self.assertEqual("", values["modch/fm/1.freq"])
+        self.assertEqual("3.0 kHz", values["modch/ssb/1.bandwidth"])
+        self.assertNotIn("modch/fm/0.name", values)
+
+    def test_encoding(self):
+        img = self._apply({
+            "modulation.workmode": "VFO Mode",
+            "modulation.modmode": "USB",
+            "modulation.fmcurch": "3",
+            "modulation.amstep": "10 kHz",
+            "modulation.amrxgain": "AGC",
+            "modulation.ssbstep": "1000 kHz",
+            "modulation.ssbrxgain": "-35 dB",
+            "modulation.ssbcurch": "15",
+            "modch/fm/0.freq": "88.5",
+            "modch/fm/2.freq": "101.10",
+            "modch/fm/2.name": "NEWS",
+            "modch/am/15.freq": "26100",
+            "modch/ssb/1.freq": "14230",
+            "modch/ssb/1.bandwidth": "2.2 kHz",
+            "modch/ssb/1.beat": "-150",
+            "modch/ssb/1.name": "20M SSTV",
+        })
+        mod = img[0xB000:0xB100]
+        self.assertEqual(struct.pack("<H", 8850), mod[0x00:0x02])
+        self.assertEqual(struct.pack("<H", 10110), mod[0x04:0x06])
+        self.assertEqual(2, mod[0x20])
+        self.assertEqual(0, mod[0x21])
+        self.assertEqual(struct.pack("<H", 26100), mod[0x40:0x42])
+        self.assertEqual(3, mod[0x43])
+        self.assertEqual(0, mod[0x44])
+        ssb1 = 0x45 + 5
+        self.assertEqual(struct.pack("<HBh", 14230, 3, -150),
+                         mod[ssb1:ssb1 + 5])
+        self.assertEqual(14, mod[0x95])
+        self.assertEqual(5, mod[0x96])
+        self.assertEqual(2, mod[0x97])
+        self.assertEqual(36, mod[0x98])
+        self.assertEqual(b"\xFF" * (0x100 - 0x99), mod[0x99:])
+
+        names = img[0xD000:0xD300]
+        self.assertEqual(b"NEWS" + b"\xFF" * 8, names[2 * 16:2 * 16 + 12])
+        self.assertEqual(b"20M SSTV" + b"\xFF" * 4,
+                         names[(32 + 1) * 16:(32 + 1) * 16 + 12])
+
+        values = self._values()
+        self.assertEqual("88.50", values["modch/fm/0.freq"])
+        self.assertEqual("101.10", values["modch/fm/2.freq"])
+        self.assertEqual("NEWS", values["modch/fm/2.name"])
+        self.assertEqual("-150", values["modch/ssb/1.beat"])
+        self.assertEqual("USB", values["modulation.modmode"])
+
+    def test_clearing_a_channel(self):
+        self._apply({"modch/ssb/4.freq": "7100",
+                     "modch/ssb/4.bandwidth": "0.5 kHz",
+                     "modch/ssb/4.beat": "500",
+                     "modch/ssb/4.name": "40M"})
+        img = self._apply({"modch/ssb/4.freq": ""})
+        ssb4 = 0xB000 + 0x45 + 4 * 5
+        self.assertEqual(struct.pack("<HBh", 0, 4, 0), img[ssb4:ssb4 + 5])
+        name = 0xD000 + (32 + 4) * 16
+        self.assertEqual(b"\xFF" * 12, img[name:name + 12])
+
+        # A blank current frequency becomes the bottom of the band.
+        img = self._apply({"modch/am/0.freq": ""})
+        self.assertEqual(struct.pack("<H", 153), img[0xB022:0xB024])
+
+    def test_ranges(self):
+        from chirp.settings import InvalidValueError
+        for name, value in (("modch/fm/1.freq", "63.99"),
+                            ("modch/fm/1.freq", "108.01"),
+                            ("modch/am/1.freq", "300"),
+                            ("modch/am/1.freq", "2000"),
+                            ("modch/ssb/1.freq", "30001"),
+                            ("modch/am/1.freq", "1.5")):
+            with self.assertRaises(InvalidValueError, msg=value):
+                self._apply({name: value})
+        for value in ("153", "279", "520", "1710", "2300", "26100"):
+            self._apply({"modch/am/1.freq": value})
