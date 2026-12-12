@@ -216,3 +216,12 @@ FM at 0xD000, AM at 0xD100, SSB at 0xD200. Entry 0 of each has no name.
 When a channel's frequency is cleared, the CPS also clears its name and
 resets the SSB bandwidth and offset. A blank current frequency becomes the
 bottom of the band (64.00 MHz, 153 kHz, 150 kHz).
+
+## Notes on what the driver shows
+
+- CTCSS: the CPS accepts any tone from 60.0 to 260.0 Hz. The driver maps
+  only the tones in CHIRP's standard list; anything else reads as no tone,
+  since CHIRP can't display it.
+- The FM/AM/SSB current-channel bytes (0xB020, 0xB042, 0xB095) are hidden
+  in the CPS. The driver keeps them unchanged and doesn't show them, as for
+  active band (0x9018) and weather channel (0x9025).

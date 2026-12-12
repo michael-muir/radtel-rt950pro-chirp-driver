@@ -358,7 +358,6 @@ AUTOLOCK_LIST = ["Off", "5 sec", "10 sec", "15 sec"]
 ALARMMODE_LIST = ["On Site", "Send Sound", "Send Code"]
 RPT_LIST = ["Off"] + ["%i ms" % x for x in range(100, 1001, 100)]
 ROGER_LIST = ["Off", "Beep", "Tone 1200"]
-BAND_LIST = ["A", "B", "C"]
 FMRADIO_LIST = ["On", "Off"]
 WORKMODE_LIST = ["VFO Mode", "Channel Mode"]
 POWERMSG_LIST = ["Preset Icons", "Battery Voltage"]
@@ -366,7 +365,6 @@ RTONE_LIST = ["1000 Hz", "1450 Hz", "1750 Hz", "2100 Hz"]
 VOXDELAY_LIST = ["%.1f sec" % (x / 10) for x in range(5, 21)]
 MENUEXIT_LIST = ["%i sec" % x for x in range(5, 51, 5)] + ["60 sec"]
 PWRONDELAY_LIST = ["%.1f sec" % (x / 10) for x in range(2, 31, 2)]
-WXCH_LIST = ["%i" % x for x in range(1, 11)]
 DIVIDECH_LIST = ["Zone Channel Mode", "All Channel Mode"]
 SCANSAVE_LIST = ["All", "RX", "TX"]
 SIDEKEY_LIST = ["Radio", "Monitor", "Scan", "Search", "SOS", "Spectrum",
@@ -387,7 +385,6 @@ DTMF_CHARS = "0123456789ABCD*#"
 DTMF_GROUPS_SHOWN = 15
 
 VFO_SFTD_LIST = ["None", "+", "-"]
-VFO_BAND_LIST = ["VHF", "UHF"]
 VFO_STEP_LIST = ["2.5 kHz", "5.0 kHz", "6.25 kHz", "8.33 kHz", "10.0 kHz",
                  "12.5 kHz", "20.0 kHz", "25.0 kHz", "50.0 kHz",
                  "100.0 kHz"]
@@ -630,7 +627,6 @@ APRS_CALL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 MOD_WORKMODE_LIST = ["VFO Mode", "CH Mode"]
 MOD_MODE_LIST = ["FM", "AM", "LSB", "USB", "CW"]
-MOD_CURCH_LIST = ["%i" % x for x in range(1, 16)]
 MOD_RXGAIN_LIST = ["AGC"] + ["%i dB" % -x for x in range(36)]
 AM_STEP_LIST = ["1 kHz", "5 kHz", "10 kHz", "100 kHz"]
 SSB_STEP_LIST = ["1 kHz", "5 kHz", "10 kHz", "100 kHz", "500 kHz",
@@ -715,8 +711,14 @@ BLOCK_TRIES = 3
 def _drain(radio):
     """Discard any partial reply left over from a failed attempt."""
     try:
-        while radio.pipe.read(64):
-            pass
+        if hasattr(radio.pipe, "reset_input_buffer"):
+            radio.pipe.reset_input_buffer()
+            return
+        # A short read has already waited out the timeout and emptied
+        # the buffer. Bounded so a noisy adapter can't hang the clone.
+        for _ in range(8):
+            if len(radio.pipe.read(64)) < 64:
+                break
     except Exception:
         pass
 
@@ -733,8 +735,10 @@ def _read_block(radio, addr, size, cmd=b"R"):
                       util.hexprint(resp[:4]))
         except errors.RadioError as e:
             LOG.debug("Reading block %04x failed: %s", addr, e)
-        LOG.warning("Retrying block 0x%04x (attempt %i)", addr, attempt + 2)
-        _drain(radio)
+        if attempt + 1 < BLOCK_TRIES:
+            LOG.warning("Retrying block 0x%04x (attempt %i)",
+                        addr, attempt + 2)
+            _drain(radio)
     raise errors.RadioError("Bad response reading block 0x%04x" % addr)
 
 
@@ -748,9 +752,10 @@ def _write_block(radio, addr, size, cmd=b"W", offset=None):
         _send(radio, frame)
         if radio.pipe.read(1) == CMD_ACK:
             return
-        LOG.warning("Retrying block %s 0x%04x (attempt %i)",
-                    cmd.decode(), addr, attempt + 2)
-        _drain(radio)
+        if attempt + 1 < BLOCK_TRIES:
+            LOG.warning("Retrying block %s 0x%04x (attempt %i)",
+                        cmd.decode(), addr, attempt + 2)
+            _drain(radio)
     raise errors.RadioError("Radio did not ack block %s 0x%04x" %
                             (cmd.decode(), addr))
 
@@ -1752,19 +1757,19 @@ class RT950Pro(chirp_common.CloneModeRadio):
         Only checks groups the user changed, so an image that already
         holds odd values can still be saved.
         """
-        _mem = self._memobj
-        changed = {}
+        # Compare what the user sees: get_settings() clamps odd stored
+        # bytes for display, so unchanged fields come from the widgets too.
+        values = {}
+        changed = set()
         for element in self._walk(settings):
+            values[element.get_name()] = element.value
             if element.changed():
-                changed[element.get_name()] = element.value
+                changed.add(element.get_name())
 
         def value(obj, field):
-            name = "%s.%s" % (obj, field)
-            if name in changed:
-                return int(changed[name])
-            return int(getattr(getattr(_mem, obj), field))
+            return int(values["%s.%s" % (obj, field)])
 
-        if {"settings3.scanlow", "settings3.scanhigh"} & set(changed):
+        if {"settings3.scanlow", "settings3.scanhigh"} & changed:
             if value("settings3", "scanlow") > value("settings3",
                                                      "scanhigh"):
                 raise InvalidValueError("VFO Scan Low must not be above "
@@ -1773,7 +1778,7 @@ class RT950Pro(chirp_common.CloneModeRadio):
                 ("latdeg", "latmin", "latsec", 90, "Latitude"),
                 ("londeg", "lonmin", "lonsec", 180, "Longitude")):
             fields = {"aprs." + f for f in (deg, mins, secs)}
-            if not fields & set(changed):
+            if not fields & changed:
                 continue
             if value("aprs", deg) == limit and (
                     value("aprs", mins) or value("aprs", secs)):

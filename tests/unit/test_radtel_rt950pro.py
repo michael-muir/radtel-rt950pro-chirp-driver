@@ -794,3 +794,38 @@ class TestRT950ProGeminiReview(unittest.TestCase):
         self.radio.pipe = object()
         zone = self.radio.get_sub_devices()[3]
         self.assertIs(self.radio.pipe, zone.pipe)
+
+    def test_checks_use_displayed_values(self):
+        # Erased image: scan low/high are 0xFFFF, shown as 999.
+        self._apply({"settings3.scanhigh": 999})
+        # Latitude degrees 0xFF is shown as 90, so 90 deg 10 min fails.
+        with self.assertRaises(radtel_rt950pro.InvalidValueError):
+            self._apply({"aprs.latmin": 10})
+
+
+class TestRT950ProRetries(unittest.TestCase):
+    def test_gives_up_after_three_tries(self):
+        class Dead(object):
+            timeout = 1
+
+            def __init__(self):
+                self.writes = 0
+
+            def write(self, data):
+                self.writes += 1
+
+            def read(self, n):
+                return b""
+
+            def log(self, msg):
+                pass
+
+        radio = radtel_rt950pro.RT950Pro(None)
+        radio.pipe = Dead()
+        with self.assertLogs(radtel_rt950pro.LOG, "DEBUG") as logs:
+            with self.assertRaises(radtel_rt950pro.errors.RadioError):
+                radtel_rt950pro._read_block(radio, 0x9000, 0x80)
+        self.assertEqual(3, radio.pipe.writes)
+        text = "\n".join(logs.output)
+        self.assertIn("attempt 3", text)
+        self.assertNotIn("attempt 4", text)
