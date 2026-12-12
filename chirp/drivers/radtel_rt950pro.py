@@ -49,7 +49,7 @@ LOG = logging.getLogger(__name__)
 # Protocol notes (from the OEM CPS, class KDH.RWDataOperation):
 #
 #   PC -> "PROGRAMBT9000U"        radio -> 0x06
-#   PC -> "F"                     radio -> 16 bytes (unused)
+#   PC -> "F"                     radio -> 16 bytes (read and discarded)
 #   PC -> "M"                     radio -> 12 bytes, model "RT-950" NUL padded
 #   PC -> "SEND" + 21 bytes       radio -> 0x06   (selects XOR key)
 #   PC -> "R" addrH addrL 0x80    radio -> "R" addrH addrL 0x80 + 128 bytes
@@ -316,8 +316,8 @@ RADIO_MEM_END = 0xD300
 
 # The radio keeps APRS in a separate 128-byte address space, read with
 # "T" and written with "X". The image stores it after the main memory,
-# followed by the 16-byte "F" response (stored for reference only; the
-# CPS never writes it back).
+# followed by 16 bytes once used for the radio's "F" response. They are
+# now always left as 0xFF so images carry nothing that identifies the radio.
 APRS_OFFSET = RADIO_MEM_END
 APRS_SIZE = 0x80
 IDENT_OFFSET = APRS_OFFSET + APRS_SIZE
@@ -384,6 +384,9 @@ KEY_LIST = ["None", "Radio", "VOX", "Search", "Spectrum", "NOAA",
 DTMF_PTTID_LIST = ["Off", "BOT", "EOT", "Both"]
 DTMF_TIME_LIST = ["50 ms", "100 ms", "200 ms", "300 ms", "500 ms"]
 DTMF_CHARS = "0123456789ABCD*#"
+# The radio stores 22 code groups, but channels can only select 1-15 and
+# the CPS shows only those. Groups 16-22 are kept unchanged.
+DTMF_GROUPS_SHOWN = 15
 
 VFO_SFTD_LIST = ["None", "+", "-"]
 VFO_BAND_LIST = ["VHF", "UHF"]
@@ -503,8 +506,10 @@ LIST_SETTINGS = [
 ] + [
     ("dtmf", "settings1", "dtmfst", "DTMF Sidetone", DTMFST_LIST,
      "Which DTMF codes are heard locally"),
-    ("dtmf", "settings1", "pttid", "PTT ID", PTTID_LIST,
-     "When to send the PTT ID code"),
+    ("dtmf", "settings1", "pttid", "PTT ID (Function)", PTTID_LIST,
+     "When to send the PTT ID code (Function settings, 0x900B)"),
+    ("dtmf", "dtmf", "pttid", "PTT ID (DTMF)", DTMF_PTTID_LIST,
+     "When to send the PTT ID code (DTMF settings, 0xA006)"),
     ("dtmf", "settings1", "sendiddelay", "PTT ID Delay", SENDIDDELAY_LIST,
      "Delay before sending the PTT ID"),
     ("dtmf", "dtmf", "ontime", "DTMF On Time", DTMF_TIME_LIST,
@@ -684,8 +689,10 @@ def _enter_programming_mode(radio):
         raise errors.RadioNoResponse()
 
     _send(radio, b"F")
+    # The F reply is not decoded and may identify the individual radio,
+    # so it is neither logged nor kept.
     ident = _recv(radio, IDENT_SIZE)
-    LOG.debug("F response:\n%s", util.hexprint(ident))
+    LOG.debug("F response: %i bytes", len(ident))
 
     _send(radio, b"M")
     model = _recv(radio, 12)
@@ -698,8 +705,6 @@ def _enter_programming_mode(radio):
     _send(radio, radio._cryptsetup)
     if radio.pipe.read(1) != CMD_ACK:
         raise errors.RadioError("Radio did not accept encryption setup")
-
-    return ident
 
 
 def _exit_programming_mode(radio):
@@ -737,7 +742,7 @@ def _total_blocks(radio):
 
 
 def do_download(radio):
-    ident = _enter_programming_mode(radio)
+    _enter_programming_mode(radio)
 
     data = bytearray(b"\xFF" * radio._memsize)
     status = chirp_common.Status()
@@ -756,7 +761,6 @@ def do_download(radio):
     radio.pipe.log("Reading APRS block")
     data[APRS_OFFSET:APRS_OFFSET + APRS_SIZE] = _read_block(
         radio, 0, APRS_SIZE, b"T")
-    data[IDENT_OFFSET:IDENT_OFFSET + IDENT_SIZE] = ident
     status.cur += 1
     radio.status_fn(status)
 
@@ -982,9 +986,7 @@ class RT950Pro(chirp_common.CloneModeRadio):
                 mem.duplex = "+"
                 mem.offset = txfreq - mem.freq
 
-        name = bytes(_mem.name.get_raw())
-        mem.name = name.replace(b"\xFF", b"").replace(
-            b"\x00", b"").decode("ascii", "replace").rstrip()
+        mem.name = self._text(_mem.name.get_raw())
 
         txtone = _decode_tone(int(_mem.txtone))
         rxtone = _decode_tone(int(_mem.rxtone))
@@ -1160,9 +1162,14 @@ class RT950Pro(chirp_common.CloneModeRadio):
 
     @staticmethod
     def _text(raw):
-        raw = bytes(raw)
-        return raw.replace(b"\xFF", b"").replace(
-            b"\x00", b"").decode("ascii", "replace").rstrip()
+        """Printable ASCII from a name field; other bytes are dropped.
+
+        Uninitialised or corrupt names would otherwise stop the settings
+        page from loading.
+        """
+        text = bytes(raw).decode("ascii", "ignore")
+        return "".join(c for c in text
+                       if c in chirp_common.CHARSET_ASCII).rstrip()
 
     @staticmethod
     def _digits_to_str(raw, chars, length):
@@ -1297,7 +1304,8 @@ class RT950Pro(chirp_common.CloneModeRadio):
         rs.set_doc("This radio's DTMF ID (up to 5 digits)")
         groups["dtmf"].append(rs)
 
-        for i, entry in enumerate(_mem.dtmfcodes):
+        for i in range(DTMF_GROUPS_SHOWN):
+            entry = _mem.dtmfcodes[i]
             rs = RadioSetting("dtmfcodes/%i.code" % i,
                               "DTMF Code Group %i" % (i + 1),
                               RadioSettingValueString(

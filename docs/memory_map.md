@@ -49,8 +49,10 @@ which selects key 1 (`"CO 7"`).
 
 The CPS reads APRS last, in the same session (`T 00 00 80`, same reply
 format and encryption as `R`), and writes it with `X 00 00 80` + 128 bytes
-(acked with `06`). The driver stores it in the image at 0xD300–0xD37F and the
-16-byte `F` response at 0xD380–0xD38F. The `F` bytes are never written back.
+(acked with `06`). The driver stores it in the image at 0xD300–0xD37F.
+0xD380–0xD38F is reserved and always 0xFF. The `F` response hasn't been
+decoded and may identify the individual radio, so the driver neither stores
+nor logs it.
 Images saved before this change end at 0xD300. The driver pads them and does
 not write APRS from them.
 
@@ -141,7 +143,7 @@ Bytes 9013, 901F, 9022–9023, 9030–9038 and 904D–905F are not used by the C
 | A000–A004 | current ID, up to 5 digits, index into `0123456789ABCD*#`, `FF` terminated |
 | A006 | PTT ID (low nibble) |
 | A007 / A008 | digit on time / off time: 50, 100, 200, 300, 500 ms |
-| A020 + 16·n | code group n (n = 0–21), up to 6 digits, same encoding |
+| A020 + 16·n | code group n (n = 0–21), up to 6 digits, same encoding. Channels can select only groups 1–15, and the CPS and the driver show only those. |
 
 ## Frequency limits (CPS)
 

@@ -31,7 +31,8 @@ APRS offsets), which anyone is welcome to use.
 - VFO A, B and C.
 - Function settings, including side keys, number-key long presses and the
   VFO scan range.
-- DTMF: the current ID, 22 code groups and timing.
+- DTMF: the current ID, code groups 1–15 (the ones a channel can use, as
+  in the CPS), PTT ID and timing.
 - APRS: callsign, SSID, paths, symbol, fixed position, beacons, forwarding
   and units. Images saved by older versions of the driver have no APRS
   data, and uploading one leaves the radio's APRS settings alone.

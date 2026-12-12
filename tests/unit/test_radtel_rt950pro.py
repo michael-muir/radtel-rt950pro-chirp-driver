@@ -105,7 +105,6 @@ class TestRT950ProProtocol(unittest.TestCase):
                 continue
             for i in range(start, end):
                 img[i] = rnd.randrange(256)
-        img[radtel_rt950pro.IDENT_OFFSET:] = FakeRT950.IDENT
         return img
 
     def test_send_frame_selects_key_1(self):
@@ -162,6 +161,21 @@ class TestRT950ProProtocol(unittest.TestCase):
         self.assertEqual(before, bytes(fake.aprs))
         self.assertTrue(fake.ended)
 
+    def test_ident_not_stored_or_logged(self):
+        img = self._image()
+        fake = FakeRT950(img)
+        radio = radtel_rt950pro.RT950Pro(fake)
+        radio.status_fn = lambda s: None
+        with self.assertLogs(radtel_rt950pro.LOG, "DEBUG") as logs:
+            radio.sync_in()
+        packed = radio.get_mmap().get_packed()
+        self.assertEqual(b"\xFF" * radtel_rt950pro.IDENT_SIZE,
+                         packed[radtel_rt950pro.IDENT_OFFSET:])
+        self.assertNotIn(FakeRT950.IDENT, packed)
+        text = "\n".join(logs.output)
+        self.assertNotIn(FakeRT950.IDENT.decode("ascii")[:8], text)
+        self.assertNotIn("30 31 32 33", text)
+
     def test_wrong_model_rejected(self):
         fake = FakeRT950(self._image())
         orig = fake._process
@@ -198,6 +212,69 @@ class TestRT950ProSettings(unittest.TestCase):
         before = self.radio.get_mmap().get_packed()
         self.radio.set_settings(self.radio.get_settings())
         self.assertEqual(before, self.radio.get_mmap().get_packed())
+
+    def test_dtmf_groups_limited_to_15(self):
+        names = [e.get_name() for e in
+                 self.radio._walk(self.radio.get_settings())]
+        groups = [n for n in names if n.startswith("dtmfcodes/")]
+        self.assertEqual(["dtmfcodes/%i.code" % i for i in range(15)],
+                         groups)
+        self.assertIn("dtmf.pttid", names)
+        self.assertIn("settings1.pttid", names)
+        hidden = bytes(range(16, 16 + 7 * 16))
+        start = 0xA020 + 15 * 16
+        self.radio.get_mmap()[start] = hidden
+        self._apply({"dtmfcodes/0.code": "123"})
+        packed = self.radio.get_mmap().get_packed()
+        self.assertEqual(hidden, packed[start:start + len(hidden)])
+
+    def test_unknown_fields_preserved(self):
+        import re
+        from chirp import memmap
+        rnd = random.Random(7)
+        img = bytearray(rnd.randrange(256)
+                        for _ in range(radtel_rt950pro.MEM_SIZE))
+        for n in range(990):
+            # Valid BCD frequencies so channels are not empty
+            img[n * 32:n * 32 + 8] = b"\x00\x00\x45\x14" * 2
+            img[n * 32 + 8:n * 32 + 12] = bytes(4)   # no tones
+        radio = radtel_rt950pro.RT950Pro(None)
+        radio._mmap = memmap.MemoryMapBytes(bytes(img))
+        radio.process_mmap()
+        pat = re.compile(r"^(unknown\w*|unused|u[0-9a-f]{2})$")
+
+        def unknowns(obj, path=""):
+            out = {}
+            for key, val in obj.items():
+                name = "%s.%s" % (path, key)
+                if pat.match(key):
+                    # get_raw() of a bit field returns the whole byte,
+                    # so compare bit fields by value.
+                    try:
+                        out[name] = int(val)
+                    except (TypeError, ValueError):
+                        out[name] = val.get_raw()
+                elif hasattr(val, "items"):
+                    out.update(unknowns(val, name))
+            return out
+
+        before = unknowns(radio._memobj)
+        self.assertTrue(before)
+        for n in (1, 500, 990):
+            mem = radio.get_memory(n)
+            mem.name = "X%i" % n
+            radio.set_memory(mem)
+        settings = radio.get_settings()
+        for element in radio._walk(settings):
+            value = element.value
+            if hasattr(value, "get_options"):
+                opts = value.get_options()
+                value.set_value(opts[(opts.index(str(value)) + 1)
+                                     % len(opts)])
+        radio.set_settings(settings)
+        after = unknowns(radio._memobj)
+        changed = [k for k in before if before[k] != after[k]]
+        self.assertEqual([], changed)
 
     def test_settings_encoding(self):
         img = self._apply({
