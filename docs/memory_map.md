@@ -38,12 +38,12 @@ which selects key 1 (`"CO 7"`).
 
 | Range | Contents | Driver |
 |---|---|---|
-| 0x0000–0x7BC0 | 990 channels × 32 bytes (10 zones × 99) | decoded |
+| 0x0000–0x7BC0 | 990 channels × 32 bytes (10 zones × 99). 247.5 blocks, so the last block transferred is 0x7B80–0x7BFF. | decoded |
 | 0x8000–0x8080 | VFO A / B / C | decoded |
 | 0x9000–0x9080 | function settings (3 parts) | decoded |
 | 0xA000–0xA180 | DTMF | decoded |
 | 0xB000–0xB100 | FM/AM/SSB receiver settings and channels | decoded |
-| 0xC000–0xC100 | zone names, 10 × 16 bytes (12 used) | decoded |
+| 0xC000–0xC100 | zone names, 10 × 16 bytes (12 used, 0xFF padded) | decoded |
 | 0xD000–0xD300 | FM/AM/SSB channel names | decoded |
 | APRS 0x0000–0x0080 | APRS settings (`T`/`X` commands) | decoded |
 
@@ -94,14 +94,19 @@ empty channels as 32 × `FF`.
 | 0E | bits 5–4: offset direction 0 none, 1 +, 2 −; low nibble: signalling group |
 | 10 | high nibble: scrambler; low nibble: power |
 | 11 | b7 FHSS learn, b6 narrow, b5–4 encryption, b1–0 AM |
-| 12 | low nibble: band 0 VHF, 1 UHF |
+| 12 | band 0 VHF, 1 UHF. Greyed out in the CPS and set from the frequency: UHF from 300 MHz. |
 | 13 | low nibble: step 2.5/5/6.25/8.33/10/12.5/20/25/50/100 kHz |
 | 14–1A | offset, one digit per byte, 100 Hz units (`00 00 00 06 00 00 00` = 0.6 MHz) |
 
 ## Function settings (0x9000–0x905F)
 
 Unless noted, each value is the low nibble of its byte (the CPS reads
-`byte & 0x0F`, modulo the list length). Option lists are in `radtel_rt950pro.py`.
+`byte & 0x0F`, modulo the list length). The CPS writes each byte whole, so
+the unused bits become 0; the driver does the same. Option lists are in
+`radtel_rt950pro.py`.
+
+The CPS hides two of these: active band (9018) and weather channel (9025).
+The driver keeps their bytes but doesn't show them.
 
 | Address | Setting | | Address | Setting |
 |---|---|---|---|---|
@@ -169,7 +174,7 @@ The CPS writes each option as a whole byte and reads it back as
 | 08 / 09 / 0A | latitude minutes / degrees / seconds | | 24 | timed beacon interval |
 | 0B | `'W'` or `'E'` | | 26 | Mic-E status |
 | 0C / 0D / 0E | longitude minutes / degrees / seconds | | 27 | TNC data type |
-| 0F–10 | altitude, signed 16-bit LE | | 28 / 29 / 2A | forward channel / routing / wait |
+| 0F–10 | altitude in metres, signed 16-bit LE | | 28 / 29 / 2A | forward channel / routing / wait |
 | 11–16 | callsign, ASCII, `FF` padded | | 2B–30, 31 | custom path 1, its SSID |
 | 17 | SSID | | 32–37, 38 | custom path 2, its SSID |
 | 18 | routing | | 4E | send custom message |

@@ -16,7 +16,7 @@ def main(path):
 
     for i, name in enumerate(["ZONE A", "ZONE B"]):
         radio._memobj.zones[i].name.set_raw(
-            name.encode().ljust(12, b"\x00"))
+            name.encode().ljust(12, b"\xFF"))
 
     def add(number, freq, **kw):
         m = chirp_common.Memory(number)

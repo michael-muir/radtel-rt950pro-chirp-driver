@@ -21,6 +21,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import logging
+import re
 import struct
 
 from chirp import (
@@ -88,8 +89,7 @@ struct vfo {
   ul16 rxtone;        // 08-09
   ul16 txtone;        // 0A-0B
   u8 unknown0;        // 0C
-  u8 unknown1:4,      // 0D
-     bcl:4;           //        Busy channel lockout
+  u8 bcl;             // 0D     Busy channel lockout
   u8 unknown2:2,      // 0E
      sftd:2,          //        Offset direction (0 none, 1 +, 2 -)
      scode:4;         //        Signalling group
@@ -101,10 +101,8 @@ struct vfo {
      encrypt:2,
      unknown4:2,
      am:2;            //        RX modulation (0 FM, 1 AM)
-  u8 unknown5:4,      // 12
-     band:4;          //        0 VHF, 1 UHF
-  u8 unknown6:4,      // 13
-     step:4;          //        Tuning step index
+  u8 band;            // 12     0 VHF, 1 UHF (set from the frequency)
+  u8 step;            // 13     Tuning step index
   u8 offset[7];       // 14-1A  offset, one digit per byte, 100 Hz units
   u8 unknown7[5];     // 1B-1F
 };
@@ -117,81 +115,81 @@ struct vfo vfo[3];
 
 #seekto 0x9000;
 struct {
-  u8 u00:4, sql:4;            // 9000
-  u8 u01:4, save:4;           // 9001
-  u8 u02:4, vox:4;            // 9002
-  u8 u03:4, abr:4;            // 9003 auto backlight
-  u8 u04:4, tdr:4;            // 9004
-  u8 u05:4, tot:4;            // 9005
-  u8 u06:4, beep:4;           // 9006
-  u8 u07:4, voice:4;          // 9007
-  u8 u08:4, language:4;       // 9008
-  u8 u09:4, dtmfst:4;         // 9009
-  u8 u0a:4, scanmode:4;       // 900A
-  u8 u0b:4, pttid:4;          // 900B
-  u8 u0c:4, sendiddelay:4;    // 900C
-  u8 u0d:4, mdfa:4;           // 900D display mode A
-  u8 u0e:4, mdfb:4;           // 900E display mode B
-  u8 u0f:4, mdfc:4;           // 900F display mode C
-  u8 u10:4, autolock:4;       // 9010
-  u8 u11:4, alarmmode:4;      // 9011
-  u8 u12:4, alarmsound:4;     // 9012
+  u8 sql;            // 9000
+  u8 save;           // 9001
+  u8 vox;            // 9002
+  u8 abr;            // 9003 auto backlight
+  u8 tdr;            // 9004
+  u8 tot;            // 9005
+  u8 beep;           // 9006
+  u8 voice;          // 9007
+  u8 language;       // 9008
+  u8 dtmfst;         // 9009
+  u8 scanmode;       // 900A
+  u8 pttid;          // 900B
+  u8 sendiddelay;    // 900C
+  u8 mdfa;           // 900D display mode A
+  u8 mdfb;           // 900E display mode B
+  u8 mdfc;           // 900F display mode C
+  u8 autolock;       // 9010
+  u8 alarmmode;      // 9011
+  u8 alarmsound;     // 9012
   u8 unknown13;               // 9013
-  u8 u14:4, ste:4;            // 9014 tail noise clear
-  u8 u15:4, rpste:4;          // 9015 repeater noise clear
-  u8 u16:4, rptrl:4;          // 9016 repeater noise detect
-  u8 u17:4, roger:4;          // 9017 sound at TX end
-  u8 u18:4, workband:4;       // 9018 current band A/B/C
-  u8 u19:4, fmradio:4;        // 9019 (0 = on, 1 = off)
+  u8 ste;            // 9014 tail noise clear
+  u8 rpste;          // 9015 repeater noise clear
+  u8 rptrl;          // 9016 repeater noise detect
+  u8 roger;          // 9017 sound at TX end
+  u8 workband;       // 9018 current band A/B/C
+  u8 fmradio;        // 9019 (0 = on, 1 = off)
   u8 u1a:2,                   // 901A
      workmodec:2,
      workmodeb:2,
      workmodea:2;
-  u8 u1b:4, keylock:4;        // 901B
-  u8 u1c:4, powermsg:4;       // 901C
-  u8 u1d:4, btwrite:4;        // 901D
-  u8 u1e:4, rtone:4;          // 901E
+  u8 keylock;        // 901B
+  u8 powermsg;       // 901C
+  u8 btwrite;        // 901D
+  u8 rtone;          // 901E
   u8 unknown1f;               // 901F
 } settings1;
 
 #seekto 0x9020;
 struct {
-  u8 u00:4, voxdelay:4;       // 9020
-  u8 u01:4, menuexit:4;       // 9021
+  u8 voxdelay;       // 9020
+  u8 menuexit;       // 9021
   u8 unknown02[2];            // 9022-9023
-  u8 u04:4, pwrondelay:4;     // 9024
-  u8 u05:4, wxch:4;           // 9025
-  u8 u06:4, dividech:4;       // 9026
-  u8 u07:4, scansave:4;       // 9027
-  u8 u08:4, voxsw:4;          // 9028
-  u8 u09:4, side1:4;          // 9029
-  u8 u0a:4, side1l:4;         // 902A
-  u8 u0b:4, side2:4;          // 902B
-  u8 u0c:4, side2l:4;         // 902C
-  u8 u0d:4, zonea:4;          // 902D
-  u8 u0e:4, zoneb:4;          // 902E
-  u8 u0f:4, zonec:4;          // 902F
+  u8 pwrondelay;     // 9024
+  u8 wxch;           // 9025
+  u8 dividech;       // 9026
+  u8 scansave;       // 9027
+  u8 voxsw;          // 9028
+  u8 side1;          // 9029
+  u8 side1l;         // 902A
+  u8 side2;          // 902B
+  u8 side2l;         // 902C
+  u8 zonea;          // 902D
+  u8 zoneb;          // 902E
+  u8 zonec;          // 902F
   u8 unknown10[9];            // 9030-9038
-  u8 u19:4, abuvxfer:4;       // 9039
-  u8 u1a:4, soundxfer:4;      // 903A
-  u8 u1b:3, key0l:5;          // 903B-903F long press of keys 0-4
-  u8 u1c:3, key1l:5;
-  u8 u1d:3, key2l:5;
-  u8 u1e:3, key3l:5;
-  u8 u1f:3, key4l:5;
+  u8 abuvxfer;       // 9039
+  u8 soundxfer;      // 903A
+  u8 key0l;          // 903B-903F long press of keys 0-4
+  u8 key1l;
+  u8 key2l;
+  u8 key3l;
+  u8 key4l;
 } settings2;
 
 #seekto 0x9040;
 struct {
-  u8 u00:3, key5l:5;          // 9040-9044 long press of keys 5-9
-  u8 u01:3, key6l:5;
-  u8 u02:3, key7l:5;
-  u8 u03:3, key8l:5;
-  u8 u04:3, key9l:5;
-  u8 u05:4, rxinterrupt:4;    // 9045
-  u8 u06:4, breathing:4;      // 9046
-  u8 u07:4, noaaalarm:4;      // 9047
-  u8 u08:4, radiobacklight:4; // 9048
+  u8 key5l;          // 9040-9044 long press of keys 5-9
+  u8 key6l;
+  u8 key7l;
+  u8 key8l;
+  u8 key9l;
+  u8 rxinterrupt;    // 9045
+  u8 breathing;      // 9046
+  u8 noaaalarm;      // 9047
+  u8 radiobacklight; // 9048
   ul16 scanlow;               // 9049-904A VFO scan range, MHz
   ul16 scanhigh;              // 904B-904C
 } settings3;
@@ -200,9 +198,9 @@ struct {
 struct {
   u8 curid[5];                // A000-A004
   u8 unknown05;
-  u8 u06:4, pttid:4;          // A006
-  u8 u07:4, ontime:4;         // A007
-  u8 u08:4, offtime:4;        // A008
+  u8 pttid;          // A006
+  u8 ontime;         // A007
+  u8 offtime;        // A008
 } dtmf;
 
 #seekto 0xA020;
@@ -304,7 +302,7 @@ CMD_ACK = b"\x06"
 
 # Address ranges read and written by the OEM CPS (start, end-exclusive).
 MEM_RANGES = [
-    (0x0000, 0x7BC0),   # 990 channels x 32 bytes
+    (0x0000, 0x7C00),   # 990 channels x 32 bytes, rounded up to a block
     (0x8000, 0x8080),   # VFO A/B/C
     (0x9000, 0x9080),   # function settings
     (0xA000, 0xA180),   # DTMF
@@ -412,7 +410,7 @@ LIST_SETTINGS = [
     ("basic", "settings1", "voice", "Voice Prompt", OFF_ON,
      "Voice prompts"),
     ("basic", "settings1", "language", "Language", LANGUAGE_LIST,
-     "Menu language"),
+     "Menu language (the radio's menus change to this language)"),
     ("basic", "settings1", "scanmode", "Scan Resume", SCANMODE_LIST,
      "How scanning resumes after stopping on a signal"),
     ("basic", "settings1", "autolock", "Auto Key Lock", AUTOLOCK_LIST,
@@ -436,13 +434,11 @@ LIST_SETTINGS = [
     ("basic", "settings1", "alarmsound", "Alarm Sound", OFF_ON,
      "Play the alarm sound locally"),
     ("basic", "settings1", "btwrite", "Bluetooth Programming", OFF_ON,
-     "Allow programming over Bluetooth"),
+     "Allow programming over Bluetooth. With this off, use the cable."),
     ("basic", "settings2", "menuexit", "Menu Exit Time", MENUEXIT_LIST,
      "Time before the menu closes automatically"),
     ("basic", "settings2", "pwrondelay", "Power On Delay", PWRONDELAY_LIST,
      "Delay at power on"),
-    ("basic", "settings2", "wxch", "Weather Channel", WXCH_LIST,
-     "NOAA weather channel"),
     ("basic", "settings2", "scansave", "Tone Scan Save", SCANSAVE_LIST,
      "Which tone a CTCSS/DCS scan result is saved to"),
     ("basic", "settings2", "abuvxfer", "A/B U/V Transfer", OFF_ON,
@@ -474,8 +470,6 @@ LIST_SETTINGS = [
     ("display", "settings1", "mdfc", "Display Mode C", DISPLAY_LIST,
      "Channel display for band C"),
 
-    ("work", "settings1", "workband", "Active Band", BAND_LIST,
-     "Currently selected band"),
     ("work", "settings1", "workmodea", "Work Mode A", WORKMODE_LIST,
      "VFO or channel mode for band A"),
     ("work", "settings1", "workmodeb", "Work Mode B", WORKMODE_LIST,
@@ -714,15 +708,34 @@ def _exit_programming_mode(radio):
         LOG.exception("Failed to send exit command")
 
 
+# The CPS tries each block up to 3 times.
+BLOCK_TRIES = 3
+
+
+def _drain(radio):
+    """Discard any partial reply left over from a failed attempt."""
+    try:
+        while radio.pipe.read(64):
+            pass
+    except Exception:
+        pass
+
+
 def _read_block(radio, addr, size, cmd=b"R"):
     cmd = struct.pack(">cHB", cmd, addr, size)
-    _send(radio, cmd)
-    resp = _recv(radio, 4 + size)
-    if resp[:4] != cmd:
-        LOG.debug("Bad header for block %04x: %s", addr,
-                  util.hexprint(resp[:4]))
-        raise errors.RadioError("Bad response reading block 0x%04x" % addr)
-    return baofeng_uv17Pro._crypt(radio._encrsym, resp[4:])
+    for attempt in range(BLOCK_TRIES):
+        try:
+            _send(radio, cmd)
+            resp = _recv(radio, 4 + size)
+            if resp[:4] == cmd:
+                return baofeng_uv17Pro._crypt(radio._encrsym, resp[4:])
+            LOG.debug("Bad header for block %04x: %s", addr,
+                      util.hexprint(resp[:4]))
+        except errors.RadioError as e:
+            LOG.debug("Reading block %04x failed: %s", addr, e)
+        LOG.warning("Retrying block 0x%04x (attempt %i)", addr, attempt + 2)
+        _drain(radio)
+    raise errors.RadioError("Bad response reading block 0x%04x" % addr)
 
 
 def _write_block(radio, addr, size, cmd=b"W", offset=None):
@@ -730,10 +743,16 @@ def _write_block(radio, addr, size, cmd=b"W", offset=None):
         offset = addr
     data = radio.get_mmap()[offset:offset + size]
     data = baofeng_uv17Pro._crypt(radio._encrsym, data)
-    _send(radio, struct.pack(">cHB", cmd, addr, size) + data)
-    if radio.pipe.read(1) != CMD_ACK:
-        raise errors.RadioError("Radio did not ack block %s 0x%04x" %
-                                (cmd.decode(), addr))
+    frame = struct.pack(">cHB", cmd, addr, size) + data
+    for attempt in range(BLOCK_TRIES):
+        _send(radio, frame)
+        if radio.pipe.read(1) == CMD_ACK:
+            return
+        LOG.warning("Retrying block %s 0x%04x (attempt %i)",
+                    cmd.decode(), addr, attempt + 2)
+        _drain(radio)
+    raise errors.RadioError("Radio did not ack block %s 0x%04x" %
+                            (cmd.decode(), addr))
 
 
 def _total_blocks(radio):
@@ -795,7 +814,13 @@ def _decode_tone(val):
     if val in (0x0000, 0xFFFF):
         return "", None, None
     if val & 0xFF00:
-        return "Tone", val / 10.0, None
+        # As the CPS: a low byte of 00 or FF means no tone. Anything
+        # outside CHIRP's tone list is treated as no tone too.
+        tone = val / 10.0
+        if (val & 0xFF) not in (0x00, 0xFF) and tone in chirp_common.TONES:
+            return "Tone", tone, None
+        LOG.warning("Unknown tone value 0x%04x", val)
+        return "", None, None
     index = val & 0xFF
     if 1 <= index <= len(DTCS_CODES):
         return "DTCS", DTCS_CODES[index - 1], "N"
@@ -881,10 +906,10 @@ class RT950Pro(chirp_common.CloneModeRadio):
                                 "->Tone", "->DTCS", "DTCS->", "DTCS->DTCS"]
         rf.valid_power_levels = POWER_LEVELS
         rf.valid_duplexes = ["", "-", "+", "split", "off"]
-        rf.valid_modes = ["FM", "NFM", "AM"]
+        rf.valid_modes = ["FM", "NFM", "AM", "NAM"]
         rf.valid_dtcs_codes = DTCS_CODES
         rf.valid_tuning_steps = [2.5, 5.0, 6.25, 8.33, 10.0, 12.5, 20.0,
-                                 25.0, 50.0]
+                                 25.0, 50.0, 100.0]
         rf.valid_bands = self.VALID_BANDS
         rf.memory_bounds = (1, self._upper)
         rf.has_sub_devices = self._zone_mode()
@@ -950,6 +975,19 @@ class RT950Pro(chirp_common.CloneModeRadio):
                 self._mmap.get_packed() + b"\xFF" * (MEM_SIZE - size))
         self._memobj = bitwise.parse(MEM_FORMAT, self._mmap)
 
+    def save_mmap(self, filename):
+        # An image without APRS data must stay that way when saved, or
+        # reopening it would upload the blank APRS padding to the radio.
+        if self._has_aprs:
+            return super().save_mmap(filename)
+        full = self._mmap
+        self._mmap = memmap.MemoryMapBytes(
+            full.get_packed()[:RADIO_MEM_END])
+        try:
+            return super().save_mmap(filename)
+        finally:
+            self._mmap = full
+
     def get_raw_memory(self, number):
         return repr(self._memobj.memory[number - 1])
 
@@ -993,13 +1031,14 @@ class RT950Pro(chirp_common.CloneModeRadio):
         chirp_common.split_tone_decode(mem, txtone, rxtone)
 
         if _mem.am:
-            mem.mode = "AM"
+            mem.mode = "NAM" if _mem.narrow else "AM"
         elif _mem.narrow:
             mem.mode = "NFM"
         else:
             mem.mode = "FM"
 
-        mem.power = POWER_LEVELS[min(int(_mem.txpower), 2)]
+        # Out-of-range values are read modulo the list, as the CPS does.
+        mem.power = POWER_LEVELS[int(_mem.txpower) % len(POWER_LEVELS)]
         mem.skip = "" if _mem.scan else "S"
 
         mem.extra = RadioSettingGroup("Extra", "extra")
@@ -1007,14 +1046,14 @@ class RT950Pro(chirp_common.CloneModeRadio):
         rs = RadioSetting("pttid", "PTT ID",
                           RadioSettingValueList(
                               PTTID_LIST,
-                              current_index=min(int(_mem.pttid), 3)))
+                              current_index=int(_mem.pttid) % len(PTTID_LIST)))
         rs.set_doc("When to send the PTT ID code")
         mem.extra.append(rs)
 
         rs = RadioSetting("scode", "Signalling Group",
                           RadioSettingValueList(
                               SCODE_LIST,
-                              current_index=min(int(_mem.scode), 14)))
+                              current_index=int(_mem.scode) % len(SCODE_LIST)))
         rs.set_doc("DTMF signalling code group used for PTT ID")
         mem.extra.append(rs)
 
@@ -1026,15 +1065,16 @@ class RT950Pro(chirp_common.CloneModeRadio):
         rs = RadioSetting("scramble", "Scrambler",
                           RadioSettingValueList(
                               SCRAMBLE_LIST,
-                              current_index=min(int(_mem.scramble), 8)))
-        rs.set_doc("Voice scrambler")
+                              current_index=(int(_mem.scramble) %
+                                             len(SCRAMBLE_LIST))))
+        rs.set_doc("Voice scrambler. Not permitted on amateur bands.")
         mem.extra.append(rs)
 
         rs = RadioSetting("encrypt", "Encryption",
                           RadioSettingValueList(
                               ENCRYPT_LIST,
                               current_index=int(_mem.encrypt)))
-        rs.set_doc("Voice encryption")
+        rs.set_doc("Voice encryption. Not permitted on amateur bands.")
         mem.extra.append(rs)
 
         rs = RadioSetting("learning", "FHSS Learning",
@@ -1043,7 +1083,7 @@ class RT950Pro(chirp_common.CloneModeRadio):
         mem.extra.append(rs)
 
         code = int(_mem.fhss_code)
-        if _mem.fhss_flag == FHSS_FLAG_ACTIVE and code != FHSS_CODE_NULL:
+        if _mem.fhss_flag == FHSS_FLAG_ACTIVE:
             code_str = "%06X" % (code & 0x7FFFFF)
         else:
             code_str = ""
@@ -1102,8 +1142,8 @@ class RT950Pro(chirp_common.CloneModeRadio):
         _mem.txtone = _encode_tone(*txtone)
         _mem.rxtone = _encode_tone(*rxtone)
 
-        _mem.am = 1 if mem.mode == "AM" else 0
-        _mem.narrow = 1 if mem.mode == "NFM" else 0
+        _mem.am = 1 if mem.mode in ("AM", "NAM") else 0
+        _mem.narrow = 1 if mem.mode in ("NFM", "NAM") else 0
 
         if mem.power in POWER_LEVELS:
             _mem.txpower = POWER_LEVELS.index(mem.power)
@@ -1129,22 +1169,25 @@ class RT950Pro(chirp_common.CloneModeRadio):
 
     def validate_memory(self, mem):
         msgs = super().validate_memory(mem)
-        if mem.duplex == "off" or mem.empty:
+        if mem.empty:
             return msgs
 
-        if mem.duplex == "split":
-            txfreq = mem.offset
-        elif mem.duplex == "+":
-            txfreq = mem.freq + mem.offset
-        elif mem.duplex == "-":
-            txfreq = mem.freq - mem.offset
-        else:
-            txfreq = mem.freq
-        if not any(lo <= txfreq <= hi for lo, hi in self._TX_BANDS):
-            msgs.append(chirp_common.ValidationWarning(
-                "TX frequency %s is outside the radio's transmit bands; "
-                "the radio will not transmit on this channel" %
-                chirp_common.format_freq(txfreq)))
+        if mem.duplex != "off":
+            if mem.duplex == "split":
+                txfreq = mem.offset
+            elif mem.duplex == "+":
+                txfreq = mem.freq + mem.offset
+            elif mem.duplex == "-":
+                txfreq = mem.freq - mem.offset
+            else:
+                txfreq = mem.freq
+            # CHIRP's own check rejects TX outside VALID_BANDS, which keeps
+            # it inside the radio's 8-digit frequency field.
+            if not any(lo <= txfreq <= hi for lo, hi in self._TX_BANDS):
+                msgs.append(chirp_common.ValidationWarning(
+                    "TX frequency %s is outside the radio's transmit "
+                    "bands; the radio will not transmit on this channel" %
+                    chirp_common.format_freq(txfreq)))
 
         for setting in mem.extra or []:
             if setting.get_name() == "fhss_code":
@@ -1167,7 +1210,10 @@ class RT950Pro(chirp_common.CloneModeRadio):
         Uninitialised or corrupt names would otherwise stop the settings
         page from loading.
         """
-        text = bytes(raw).decode("ascii", "ignore")
+        data = bytes(raw)
+        for stop in (b"\x00", b"\xFF"):
+            data = data.split(stop)[0]
+        text = data.decode("ascii", "ignore")
         return "".join(c for c in text
                        if c in chirp_common.CHARSET_ASCII).rstrip()
 
@@ -1219,9 +1265,12 @@ class RT950Pro(chirp_common.CloneModeRadio):
                                 "R" if label.endswith("I") else "N")
         return _encode_tone("Tone", float(label.split()[0]), None)
 
-    def _list_setting(self, name, label, options, value, doc):
+    def _list_setting(self, name, label, options, value, doc, mask=None):
+        value = int(value)
+        if mask is not None:
+            value &= mask
         rs = RadioSetting(name, label, RadioSettingValueList(
-            options, current_index=int(value) % len(options)))
+            options, current_index=value % len(options)))
         rs.set_doc(doc)
         return rs
 
@@ -1249,7 +1298,6 @@ class RT950Pro(chirp_common.CloneModeRadio):
         for field, label, options, doc in [
                 ("sftd", "Offset Direction", VFO_SFTD_LIST,
                  "Repeater offset direction"),
-                ("band", "Band", VFO_BAND_LIST, "VFO band"),
                 ("step", "Tuning Step", VFO_STEP_LIST, "VFO tuning step"),
                 ("am", "RX Modulation", VFO_MOD_LIST, "Receive modulation"),
                 ("narrow", "Bandwidth", ["Wide", "Narrow"],
@@ -1265,7 +1313,8 @@ class RT950Pro(chirp_common.CloneModeRadio):
                  "Voice encryption")]:
             grp.append(self._list_setting(prefix + field, label, options,
                                           getattr(_vfo, field),
-                                          "VFO %s: %s" % (letter, doc)))
+                                          "VFO %s: %s" % (letter, doc),
+                                          0x0F))
 
         for field, label in [("rxtone", "RX Tone"), ("txtone", "TX Tone")]:
             rs = RadioSetting(prefix + field, label, RadioSettingValueList(
@@ -1283,9 +1332,13 @@ class RT950Pro(chirp_common.CloneModeRadio):
             groups[key] = RadioSettingGroup(key, title)
 
         for group, obj, field, label, options, doc in LIST_SETTINGS:
+            # The CPS reads these bytes masked and writes whole bytes.
+            mask = 0x1F if re.match(r"key\dl$", field) else 0x0F
+            if field.startswith("workmode"):
+                mask = None
             groups[group].append(self._list_setting(
                 "%s.%s" % (obj, field), label, options,
-                getattr(getattr(_mem, obj), field), doc))
+                getattr(getattr(_mem, obj), field), doc, mask))
 
         for field, label in [("scanlow", "VFO Scan Low (MHz)"),
                              ("scanhigh", "VFO Scan High (MHz)")]:
@@ -1300,7 +1353,8 @@ class RT950Pro(chirp_common.CloneModeRadio):
                               0, 5,
                               self._digits_to_str(_mem.dtmf.curid,
                                                   DTMF_CHARS, 5),
-                              autopad=False, charset=DTMF_CHARS))
+                              autopad=False,
+                              charset=DTMF_CHARS + "abcd"))
         rs.set_doc("This radio's DTMF ID (up to 5 digits)")
         groups["dtmf"].append(rs)
 
@@ -1312,7 +1366,8 @@ class RT950Pro(chirp_common.CloneModeRadio):
                                   0, 6,
                                   self._digits_to_str(entry.code,
                                                       DTMF_CHARS, 6),
-                                  autopad=False, charset=DTMF_CHARS))
+                                  autopad=False,
+                                  charset=DTMF_CHARS + "abcd"))
             rs.set_doc("DTMF code group %i (up to 6 digits)" % (i + 1))
             groups["dtmf"].append(rs)
 
@@ -1400,10 +1455,6 @@ class RT950Pro(chirp_common.CloneModeRadio):
             units = MOD_BANDS[band][3]
             span = self._mod_span(band)
             grp = RadioSettingGroup("mod_" + band, label)
-            grp.append(self._list_setting(
-                "modulation.%scurch" % band, "%s Current CH" % label,
-                MOD_CURCH_LIST, getattr(_mod, band + "curch"),
-                "%s channel the receiver is on" % label))
             if band != "fm":
                 steps = AM_STEP_LIST if band == "am" else SSB_STEP_LIST
                 grp.append(self._list_setting(
@@ -1499,6 +1550,9 @@ class RT950Pro(chirp_common.CloneModeRadio):
                 _mod.ssb[index].freq = value
             else:
                 getattr(_mod, band + "freq")[index] = value
+        elif not self._mod_freq(band, index):
+            # As the CPS: an empty channel has no name, bandwidth or offset.
+            return
         elif field == "name":
             value = str(element.value).rstrip()[:12]
             try:
@@ -1566,11 +1620,12 @@ class RT950Pro(chirp_common.CloneModeRadio):
         alt = int(_aprs.altitude)
         if alt >= 0x8000:
             alt -= 0x10000
-        rs = RadioSetting("aprs.altitude", "Altitude",
+        rs = RadioSetting("aprs.altitude", "Altitude (m)",
                           RadioSettingValueInteger(-10000, 10000,
                                                    min(max(alt, -10000),
                                                        10000)))
-        rs.set_doc("Fixed position altitude, in the altitude unit")
+        rs.set_doc("Fixed position altitude in metres (the CPS always "
+                   "stores metres)")
         grp.append(rs)
         return grp
 
@@ -1611,6 +1666,8 @@ class RT950Pro(chirp_common.CloneModeRadio):
             digits = "%08i" % (hz // 10)
             for i, d in enumerate(digits):
                 _vfo.freq[i] = int(d)
+            # As the CPS: UHF from 300 MHz up
+            _vfo.band = 1 if hz >= 300000000 else 0
         elif field == "offset":
             try:
                 units = int(round(float(value or "0") * 10000))
@@ -1624,10 +1681,19 @@ class RT950Pro(chirp_common.CloneModeRadio):
             setattr(_vfo, field, self._index_to_tone(int(element.value)))
         else:
             setattr(_vfo, field, int(element.value))
+            # The CPS writes these bytes whole, with unused bits clear.
+            if field in ("sftd", "scode"):
+                _vfo.unknown2 = 0
+            elif field in ("narrow", "encrypt", "am"):
+                _vfo.unknown4 = 0
 
     @staticmethod
     def _encode_digits(value, chars, length):
-        raw = [chars.index(c) for c in value.upper()[:length]]
+        value = value.upper()[:length]
+        bad = [c for c in value if c not in chars]
+        if bad:
+            raise InvalidValueError("Invalid DTMF character %r" % bad[0])
+        raw = [chars.index(c) for c in value]
         return raw + [0xFF] * (length - len(raw))
 
     def _walk(self, settings):
@@ -1640,6 +1706,7 @@ class RT950Pro(chirp_common.CloneModeRadio):
 
     def set_settings(self, settings):
         _mem = self._memobj
+        self._check_settings(settings)
         for element in self._walk(settings):
             if not element.changed():
                 continue
@@ -1660,7 +1727,7 @@ class RT950Pro(chirp_common.CloneModeRadio):
                     raw = value.encode("ascii")
                 except UnicodeEncodeError:
                     raise InvalidValueError("Zone names must be ASCII")
-                _mem.zones[index].name.set_raw(raw.ljust(12, b"\x00"))
+                _mem.zones[index].name.set_raw(raw.ljust(12, b"\xFF"))
             elif name.startswith("dtmfcodes/"):
                 index = int(name.split("/")[1].split(".")[0])
                 raw = self._encode_digits(str(element.value).strip(),
@@ -1675,6 +1742,43 @@ class RT950Pro(chirp_common.CloneModeRadio):
             else:
                 obj, field = name.split(".")
                 setattr(getattr(_mem, obj), field, int(element.value))
+                if field.startswith("workmode"):
+                    # The CPS writes the byte whole.
+                    _mem.settings1.u1a = 0
+
+    def _check_settings(self, settings):
+        """Reject combinations the CPS doesn't allow, before writing.
+
+        Only checks groups the user changed, so an image that already
+        holds odd values can still be saved.
+        """
+        _mem = self._memobj
+        changed = {}
+        for element in self._walk(settings):
+            if element.changed():
+                changed[element.get_name()] = element.value
+
+        def value(obj, field):
+            name = "%s.%s" % (obj, field)
+            if name in changed:
+                return int(changed[name])
+            return int(getattr(getattr(_mem, obj), field))
+
+        if {"settings3.scanlow", "settings3.scanhigh"} & set(changed):
+            if value("settings3", "scanlow") > value("settings3",
+                                                     "scanhigh"):
+                raise InvalidValueError("VFO Scan Low must not be above "
+                                        "VFO Scan High")
+        for deg, mins, secs, limit, label in (
+                ("latdeg", "latmin", "latsec", 90, "Latitude"),
+                ("londeg", "lonmin", "lonsec", 180, "Longitude")):
+            fields = {"aprs." + f for f in (deg, mins, secs)}
+            if not fields & set(changed):
+                continue
+            if value("aprs", deg) == limit and (
+                    value("aprs", mins) or value("aprs", secs)):
+                raise InvalidValueError("%s cannot exceed %i degrees" %
+                                        (label, limit))
 
     @classmethod
     def match_model(cls, filedata, filename):
@@ -1709,6 +1813,10 @@ class RT950ProZone(RT950Pro):
     @property
     def _has_aprs(self):
         return self._parent._has_aprs
+
+    @property
+    def pipe(self):
+        return self._parent.pipe
 
     def load_mmap(self, filename):
         self._parent.load_mmap(filename)

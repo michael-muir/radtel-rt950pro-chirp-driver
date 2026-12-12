@@ -20,8 +20,9 @@ APRS offsets), which anyone is welcome to use.
 ## Supported
 
 - 990 channels in 10 zones of 99. Each channel has its frequency, offset,
-  tones, power, bandwidth, AM receive and name, plus PTT-ID, signalling
-  group, busy lockout, scrambler, encryption and FHSS.
+  tones, power, bandwidth, AM receive (including narrow AM, NAM) and
+  name, plus PTT-ID, signalling group, busy lockout, scrambler,
+  encryption and FHSS.
 - Zone names.
 - Zone tabs. The radio's Zone/All Channel setting (Function settings,
   0x9026) picks the view, as in PE1HVH's driver. In Zone Channel Mode, CHIRP
