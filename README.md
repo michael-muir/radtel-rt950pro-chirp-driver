@@ -40,7 +40,7 @@ APRS offsets), which anyone is welcome to use.
 - The FM/AM/SSB receiver, laid out as in the CPS's "FM/AM/SSB Modulation"
   window: work mode and modulation mode, then FM, AM and SSB pages with
   the current frequency, 15 channels (frequency and name; SSB adds
-  bandwidth and beat offset), the current channel, steps and RX gain.
+  bandwidth and beat offset), steps and RX gain.
 
 ## Screenshots
 
